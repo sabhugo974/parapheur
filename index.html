@@ -77,6 +77,17 @@ button{cursor:pointer}
 .del{top:-14px;right:-14px;background:var(--flag)}
 .rs{bottom:-12px;right:-12px;cursor:nwse-resize;width:22px;height:22px}
 .fld.sel .del,.fld.sel .rs{display:block}
+.fld.t-box{align-items:stretch;border:1px dashed rgba(42,68,201,.35);background:transparent}
+.fld.t-box.filled:not(:hover):not(.sel){border-color:transparent}
+.fld textarea{width:100%;height:100%;border:0;margin:0;background:transparent;resize:none;overflow:hidden;font-family:Helvetica,Arial,sans-serif;line-height:1.2;color:#14204f;padding:2px;outline:none;pointer-events:none;white-space:pre-wrap;overflow-wrap:break-word}
+.fld.edit textarea{pointer-events:auto;cursor:text}
+.fld .fs{position:absolute;top:-34px;left:0;display:none;gap:4px;background:#16235c;border-radius:8px;padding:3px}
+.fld.sel .fs{display:flex}
+.fld .fs button{border:0;background:transparent;color:#fff;font:600 12px/1 "Instrument Sans",sans-serif;padding:5px 7px;border-radius:5px;cursor:pointer}
+.fld .fs button:hover{background:rgba(255,255,255,.15)}
+.fld .fs b{color:#cfd6ff;font:500 12px/24px "Instrument Sans",sans-serif;padding:0 4px}
+#pages.drawing,.placing-box .page{cursor:crosshair}
+.drawbox{position:absolute;border:1.5px dashed var(--blue);background:rgba(42,68,201,.06);pointer-events:none}
 .empty{max-width:880px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px}
 .drop{background:var(--panel);border:2px dashed var(--line);border-radius:14px;padding:clamp(24px,5vw,56px);display:flex;flex-direction:column;align-items:flex-start;gap:14px;min-height:360px;justify-content:center}
 .drop.over{border-color:var(--blue);background:var(--blue2)}
@@ -153,6 +164,7 @@ label{font-size:14px;font-weight:600;display:flex;flex-direction:column;gap:4px}
     <button class="tool" data-t="ini"><i>In</i><span>Initiales</span></button>
     <button class="tool" data-t="date"><i class="b">Dt</i><span>Date de signature</span></button>
     <button class="tool" data-t="name"><i class="b">Nm</i><span>Nom complet</span></button>
+    <button class="tool" data-t="box"><i class="b">T</i><span>Zone de texte</span></button>
     <button class="tool" data-t="text"><i class="b">Tx</i><span>Texte libre</span></button>
     <button class="tool" data-t="check"><i class="b">✓</i><span>Case cochée</span></button>
     <p class="hint" id="hint">Choisissez un champ, puis touchez la page à l'endroit voulu. Faites glisser pour déplacer, la poignée bleue pour redimensionner.</p>
@@ -413,9 +425,9 @@ $('#bDemo').onclick=async()=>{if(!window.PDFLib){toast('Chargement en cours, ré
   openPdf((await d.save()).buffer,'Contrat exemple.pdf')};
 
 /* ---------- fields ---------- */
-const DEF={sig:[170,null],ini:[60,null],date:[80,15],name:[150,15],text:[160,15],check:[13,13]};
+const DEF={sig:[170,null],ini:[60,null],date:[80,15],name:[150,15],text:[160,15],box:[220,40],check:[13,13]};
 function setTool(t){tool=tool===t?null:t;$$('.tool').forEach(b=>b.classList.toggle('on',b.dataset.t===tool));$('#desk').classList.toggle('placing',!!tool);
-  $('#hint').textContent=tool?'Touchez la page à l\u2019endroit où placer le champ.':'Choisissez un champ, puis touchez la page à l\u2019endroit voulu. Faites glisser pour déplacer, la poignée bleue pour redimensionner.'}
+  $('#hint').textContent=tool==='box'?'Tracez un cadre sur la page (ou touchez-la), puis écrivez directement dedans.':tool?'Touchez la page à l\u2019endroit où placer le champ.':'Choisissez un champ, puis touchez la page à l\u2019endroit voulu. Faites glisser pour déplacer, la poignée bleue pour redimensionner.'}
 $$('.tool').forEach(b=>b.onclick=()=>{const t=b.dataset.t;if((t==='sig'||t==='ini')&&!prof.sig){openAdopt(()=>setTool(t));return}setTool(t)});
 const push=()=>{undo.push(JSON.stringify(fields));if(undo.length>60)undo.shift();setView()};
 $('#bUndo').onclick=()=>{if(!undo.length)return;fields=JSON.parse(undo.pop());sel=null;renderFields();setView()};
@@ -424,6 +436,11 @@ function fEl(f){const d=document.createElement('div');d.className='fld t-'+f.typ
   Object.assign(d.style,{left:f.x*100+'%',top:f.y*100+'%',width:f.w*100+'%',height:f.h*100+'%'});
   if(f.type==='sig'||f.type==='ini'){const src=f.type==='sig'?prof.sig:(prof.inis||prof.sig);if(src){const i=new Image();i.src=src;i.alt='';d.appendChild(i)}}
   else if(f.type==='check')d.innerHTML='<svg viewBox="0 0 10 10"><path d="M2 5.3 4.2 7.5 8.2 2.6"/></svg>';
+  else if(f.type==='box'){const t=document.createElement('textarea');t.value=f.val||'';t.placeholder='Écrivez ici…';t.spellcheck=true;
+    const P=doc.pages[f.p];const k=(P.lay.clientWidth||P.w)/P.w;t.style.fontSize=(f.fs||11)*k+'px';if(f.val)d.classList.add('filled');
+    t.oninput=()=>{f.val=t.value;d.classList.toggle('filled',!!t.value);if(t.scrollHeight>t.clientHeight+1){const r=d.parentElement.getBoundingClientRect();f.h=Math.min(1-f.y,(t.scrollHeight+4)/r.height);d.style.height=f.h*100+'%'}setView()};
+    t.onblur=()=>d.classList.remove('edit');d.appendChild(t);setTimeout(()=>{if(t.isConnected&&t.scrollHeight>t.clientHeight+1)t.oninput()},0);
+    const z=document.createElement('div');z.className='fs';z.innerHTML='<button data-fs="-1" aria-label="Réduire le texte">A−</button><b>'+(f.fs||11)+' pt</b><button data-fs="1" aria-label="Agrandir le texte">A+</button>';d.appendChild(z)}
   else if(f.type==='text'){const i=document.createElement('input');i.value=f.val||'';i.placeholder='Saisir…';i.oninput=()=>{f.val=i.value};i.onblur=()=>d.classList.remove('edit');d.appendChild(i)}
   else{const s=document.createElement('span');s.textContent=valOf(f)||'';d.appendChild(s)}
   const x=document.createElement('button');x.className='del';x.setAttribute('aria-label','Supprimer le champ');x.textContent='×';
@@ -432,18 +449,33 @@ function renderFields(){if(!doc)return;doc.pages.forEach(p=>p.lay.innerHTML='');
 const pagesEl=$('#pages');
 pagesEl.addEventListener('click',e=>{
   if(e.target.closest('.del')){const id=+e.target.closest('.fld').dataset.id;push();fields=fields.filter(f=>f.id!==id);sel=null;renderFields();return}
+  const fsb=e.target.closest('.fs button');if(fsb){const f=fields.find(x=>x.id==fsb.closest('.fld').dataset.id);if(f){push();f.fs=clamp((f.fs||11)+(+fsb.dataset.fs),6,36);renderFields();editText(f.id)}return}
   if(e.target.closest('.fld'))return;
+  if(skipClick){skipClick=false;return}
   const pg=e.target.closest('.page');if(!pg){return}
   if(!tool){if(sel!==null){sel=null;renderFields()}return}
   const P=doc.pages[+pg.dataset.p],r=pg.getBoundingClientRect();const [dw,dh]=DEF[tool];
   const ar=tool==='sig'?prof.sigAR:tool==='ini'?(prof.inis?prof.iniAR:prof.sigAR):null;
   const w=dw/P.w,h=(dh||dw/ar)/P.h;const cx=(e.clientX-r.left)/r.width,cy=(e.clientY-r.top)/r.height;
-  push();const f={id:nid++,type:tool,p:+pg.dataset.p,w,h,x:clamp(cx-w/2,0,1-w),y:clamp(cy-h/2,0,1-h),val:tool==='check'?true:''};
+  push();const f={id:nid++,type:tool,p:+pg.dataset.p,w,h,x:clamp(cx-w/2,0,1-w),y:clamp(cy-h/2,0,1-h),val:tool==='check'?true:'',fs:11};
   fields.push(f);sel=f.id;setTool(null);renderFields();
-  if(f.type==='text')setTimeout(()=>editText(f.id),30)});
-function editText(id){const d=pagesEl.querySelector('.fld[data-id="'+id+'"]');if(!d)return;d.classList.add('edit');const i=d.querySelector('input');i.focus()}
+  if(f.type==='text'||f.type==='box')setTimeout(()=>editText(f.id),30)});
+function editText(id){const d=pagesEl.querySelector('.fld[data-id="'+id+'"]');if(!d)return;d.classList.add('edit');const i=d.querySelector('input,textarea');if(i){i.focus();if(i.tagName==='TEXTAREA')i.setSelectionRange(i.value.length,i.value.length)}}
+let skipClick=false;
 pagesEl.addEventListener('pointerdown',e=>{
-  const fe=e.target.closest('.fld');if(!fe||e.target.closest('.del'))return;if(fe.classList.contains('edit')&&e.target.tagName==='INPUT')return;
+  if(tool!=='box'||e.target.closest('.fld'))return;const pg=e.target.closest('.page');if(!pg)return;
+  const P=doc.pages[+pg.dataset.p],lay=P.lay,r=lay.getBoundingClientRect();const sx=e.clientX,sy=e.clientY;let box=null;
+  e.preventDefault();try{pg.setPointerCapture(e.pointerId)}catch(_){}
+  const mv=ev=>{if(!box&&Math.hypot(ev.clientX-sx,ev.clientY-sy)<6)return;if(!box){box=document.createElement('div');box.className='drawbox';lay.appendChild(box)}
+    const x=Math.min(sx,ev.clientX)-r.left,y=Math.min(sy,ev.clientY)-r.top;Object.assign(box.style,{left:x+'px',top:y+'px',width:Math.abs(ev.clientX-sx)+'px',height:Math.abs(ev.clientY-sy)+'px'})};
+  const up=ev=>{pg.removeEventListener('pointermove',mv);pg.removeEventListener('pointerup',up);pg.removeEventListener('pointercancel',up);
+    if(!box)return;box.remove();skipClick=true;
+    const x0=clamp((Math.min(sx,ev.clientX)-r.left)/r.width,0,1),y0=clamp((Math.min(sy,ev.clientY)-r.top)/r.height,0,1);
+    const k=r.width/P.w;const w=clamp(Math.max(Math.abs(ev.clientX-sx),40*k)/r.width,0,1-x0),h=clamp(Math.max(Math.abs(ev.clientY-sy),18*k)/r.height,0,1-y0);
+    push();const f={id:nid++,type:'box',p:+pg.dataset.p,x:x0,y:y0,w,h,val:'',fs:11};fields.push(f);sel=f.id;setTool(null);renderFields();setTimeout(()=>editText(f.id),30)};
+  pg.addEventListener('pointermove',mv);pg.addEventListener('pointerup',up);pg.addEventListener('pointercancel',up)});
+pagesEl.addEventListener('pointerdown',e=>{
+  const fe=e.target.closest('.fld');if(!fe||e.target.closest('.del'))return;if(fe.classList.contains('edit')&&/INPUT|TEXTAREA/.test(e.target.tagName))return;if(e.target.closest('.fs'))return;
   const f=fields.find(x=>x.id==fe.dataset.id);if(!f)return;const r=fe.parentElement.getBoundingClientRect();const rs=!!e.target.closest('.rs');
   e.preventDefault();try{fe.setPointerCapture(e.pointerId)}catch(_){}
   $$('.fld.sel').forEach(n=>n.classList.remove('sel'));fe.classList.add('sel');sel=f.id;
@@ -454,9 +486,9 @@ pagesEl.addEventListener('pointerdown',e=>{
     else{f.x=clamp(o.x+dx,0,1-f.w);f.y=clamp(o.y+dy,0,1-f.h)}
     Object.assign(fe.style,{left:f.x*100+'%',top:f.y*100+'%',width:f.w*100+'%',height:f.h*100+'%'})};
   const up=()=>{fe.removeEventListener('pointermove',mv);fe.removeEventListener('pointerup',up);fe.removeEventListener('pointercancel',up);
-    if(!moved&&f.type==='text')editText(f.id)};
+    if(!moved&&(f.type==='text'||f.type==='box'))editText(f.id)};
   fe.addEventListener('pointermove',mv);fe.addEventListener('pointerup',up);fe.addEventListener('pointercancel',up)});
-document.addEventListener('keydown',e=>{if(!doc)return;const t=e.target.tagName;if(t==='INPUT'||t==='SELECT'||$('dialog[open]'))return;
+document.addEventListener('keydown',e=>{if(!doc)return;const t=e.target.tagName;if(t==='INPUT'||t==='TEXTAREA'||t==='SELECT'||$('dialog[open]'))return;
   if((e.key==='Delete'||e.key==='Backspace')&&sel!==null){push();fields=fields.filter(f=>f.id!==sel);sel=null;renderFields();e.preventDefault()}
   if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'){$('#bUndo').click();e.preventDefault()}
   if(e.key==='Escape')setTool(null)});
@@ -478,6 +510,12 @@ async function finish(){
       const bw=f.w*bx.width,bh=f.h*bx.height,X=bx.x+f.x*bx.width,Y=bx.y+bx.height-(f.y+f.h)*bx.height;
       if(f.type==='sig'||f.type==='ini'){const im=img[f.type];const s=Math.min(bw/im.width,bh/im.height);const w=im.width*s,h=im.height*s;pg.drawImage(im,{x:X+(bw-w)/2,y:Y+(bh-h)/2,width:w,height:h})}
       else if(f.type==='check'){const t=Math.max(.8,bw*.12);pg.drawRectangle({x:X,y:Y,width:bw,height:bh,borderColor:ink,borderWidth:.7});pg.drawLine({start:{x:X+bw*.2,y:Y+bh*.47},end:{x:X+bw*.42,y:Y+bh*.25},thickness:t,color:ink});pg.drawLine({start:{x:X+bw*.42,y:Y+bh*.25},end:{x:X+bw*.82,y:Y+bh*.74},thickness:t,color:ink})}
+      else if(f.type==='box'){const fs=f.fs||11,lh=fs*1.2,pad=2;let yy=Y+bh-pad-fs*.9;
+        for(const para of String(f.val||'').split('\n')){let line='';const words=safe(para).split(' ');
+          const out=l=>{pg.drawText(l,{x:X+pad,y:yy,size:fs,font,color:ink});yy-=lh};
+          for(const w0 of words){let w=w0;while(font.widthOfTextAtSize(w,fs)>bw-2*pad&&w.length>1){let n=w.length;while(n>1&&font.widthOfTextAtSize(w.slice(0,n),fs)>bw-2*pad)n--;if(line){out(line);line=''}out(w.slice(0,n));w=w.slice(n)}
+            const t=line?line+' '+w:w;if(font.widthOfTextAtSize(t,fs)>bw-2*pad&&line){out(line);line=w}else line=t}
+          out(line)}}
       else{const txt=safe(f.type==='date'?now.toLocaleDateString('fr-FR'):valOf(f));if(!txt)continue;let size=bh*.66;const tw=font.widthOfTextAtSize(txt,size);if(tw>bw)size*=bw/tw;pg.drawText(txt,{x:X+1,y:Y+(bh-size*.72)/2,size,font,color:ink})}}
     /* certificate */
     const c=pd.addPage([595.28,841.89]);let y=780;const T=(t,o={})=>{c.drawText(safe(t),{x:o.x||56,y,size:o.s||10.5,font:o.b?bold:font,color:o.c||rgb(.12,.13,.2)});y-=o.g||18};
@@ -486,7 +524,7 @@ async function finish(){
     const cnt=k=>fields.filter(f=>f.type===k).length;const used=[...new Set(fields.map(f=>f.p+1))].sort((a,b)=>a-b);
     const tz=(Intl.DateTimeFormat().resolvedOptions().timeZone)||'';
     const rows=[['Document',doc.name],['Pages du document',String(doc.pages.length)],['Signataire',prof.name],['E-mail',prof.email||'non renseigné'],['Signé le',now.toLocaleString('fr-FR',{dateStyle:'full',timeStyle:'medium'})+(tz?' ('+tz+')':'')],['Horodatage UTC',now.toISOString()],
-      ['Champs apposés',[cnt('sig')&&cnt('sig')+' signature(s)',cnt('ini')&&cnt('ini')+' paraphe(s)',cnt('date')&&cnt('date')+' date(s)',cnt('name')&&cnt('name')+' nom(s)',cnt('text')&&cnt('text')+' texte(s)',cnt('check')&&cnt('check')+' case(s)'].filter(Boolean).join(', ')],['Pages concernées',used.join(', ')]];
+      ['Champs apposés',[cnt('sig')&&cnt('sig')+' signature(s)',cnt('ini')&&cnt('ini')+' paraphe(s)',cnt('date')&&cnt('date')+' date(s)',cnt('name')&&cnt('name')+' nom(s)',cnt('text')&&cnt('text')+' texte(s)',cnt('box')&&cnt('box')+' zone(s) de texte',cnt('check')&&cnt('check')+' case(s)'].filter(Boolean).join(', ')],['Pages concernées',used.join(', ')]];
     rows.forEach(([k,v])=>{c.drawText(safe(k),{x:56,y,size:10,font:bold,color:rgb(.35,.38,.48)});let s=safe(v);let sz=10.5;while(font.widthOfTextAtSize(s,sz)>330&&sz>7)sz-=.5;c.drawText(s,{x:210,y,size:sz,font,color:rgb(.1,.1,.15)});y-=20});
     y-=8;T('Empreinte SHA-256 du document d\'origine',{b:1,s:10,c:rgb(.35,.38,.48)});T(doc.hash.slice(0,32),{s:10,g:14});T(doc.hash.slice(32),{s:10,g:30});
     T('Signature adoptée',{b:1,s:10,c:rgb(.35,.38,.48),g:10});const si=img.sig||await pd.embedPng(prof.sig);const s2=Math.min(200/si.width,60/si.height);y-=60;c.drawImage(si,{x:56,y,width:si.width*s2,height:si.height*s2});y-=30;
