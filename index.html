@@ -256,7 +256,7 @@ let doc=null, fields=[], undo=[], tool=null, sel=null, nid=1, lastOut=null, pend
 
 /* ---------- hosted version & Google Drive "Ouvrir avec" ---------- */
 const HOSTED=!window.claude&&!/claude(usercontent)?\.(ai|com)$/.test(location.hostname);
-const GOOGLE_CLIENT_ID='';
+const GOOGLE_CLIENT_ID='1045924882727-1g9vr8qag5qpjgmlu23c9adc3832skrk.apps.googleusercontent.com';
 const DRIVE_SCOPES='https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.install';
 let driveCtx=null,gTok=null,gTokExp=0;
 const driveState=(()=>{try{const s=new URLSearchParams(location.search).get('state');return s?JSON.parse(s):null}catch(e){return null}})();
