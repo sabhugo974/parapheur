@@ -182,6 +182,11 @@ label{font-size:14px;font-weight:600;display:flex;flex-direction:column;gap:4px}
         <input type="file" id="fPdf" accept="application/pdf,.pdf" hidden>
       </div>
       <div>
+        <div class="card" id="shCard" hidden>
+          <h2>PDF reçu depuis l’iPhone</h2>
+          <p class="legal" id="shTxt">Le raccourci « Signer avec Parapheur » a préparé votre document. Touchez le bouton, puis « Coller » si l’iPhone le demande.</p>
+          <div class="row"><button class="btn red" id="bShared">Ouvrir le PDF partagé</button></div>
+        </div>
         <div class="card">
           <h2>Ma signature</h2>
           <div class="sigbox" id="homeSig">Aucune signature enregistrée</div>
@@ -549,6 +554,13 @@ if(HOSTED&&GOOGLE_CLIENT_ID){
     else if(authFailed&&authBack&&authBack.silent)authRedirect({drive:driveState});
     else if(!authFailed){loading('Ouverture du PDF depuis Google Drive…');authRedirect({drive:driveState,silent:1})}}
   if(authBack&&authBack.connect)toast('Google Drive est connecté.');
+  if(new URLSearchParams(location.search).get('from')==='raccourci'){$('#shCard').hidden=false;
+    $('#bShared').onclick=async()=>{try{const raw=(await navigator.clipboard.readText()||'').replace(/^data:[^,]*,/,'').replace(/[^A-Za-z0-9+/=]/g,'');
+      if(raw.length<100)throw new Error('vide');const bin=atob(raw);const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+      if(String.fromCharCode(...u.slice(0,4))!=='%PDF')throw new Error('pas un PDF');
+      $('#shCard').hidden=true;history.replaceState(null,'',location.pathname);try{navigator.clipboard.writeText('')}catch(_){}
+      await openPdf(u.buffer,'Document partagé.pdf')}
+      catch(e){toast('Le PDF partagé est introuvable. Relancez le raccourci depuis Partager, ou utilisez « Choisir un PDF ».')}}}
 }
 $('#bNew').onclick=()=>{$('#dDone').close();doc=null;driveCtx=null;fields=[];undo=[];setTool(null);setView();renderHist()};
 
