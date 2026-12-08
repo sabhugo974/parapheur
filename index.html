@@ -260,9 +260,16 @@ const HOSTED=!window.claude&&!/claude(usercontent)?\.(ai|com)$/.test(location.ho
 const GOOGLE_CLIENT_ID='1045924882727-1g9vr8qag5qpjgmlu23c9adc3832skrk.apps.googleusercontent.com';
 const DRIVE_SCOPES='https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.install';
 let driveCtx=null,gTok=null,gTokExp=0;
-const driveState=(()=>{try{const s=new URLSearchParams(location.search).get('state');return s?JSON.parse(s):null}catch(e){return null}})();
-const loadGis=()=>new Promise((res,rej)=>{if(window.google&&google.accounts&&google.accounts.oauth2)return res();const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.onload=()=>res();s.onerror=()=>rej(new Error('gis'));document.head.appendChild(s)});
-async function gToken(){if(gTok&&Date.now()<gTokExp)return gTok;await loadGis();return new Promise((res,rej)=>{const c=google.accounts.oauth2.initTokenClient({client_id:GOOGLE_CLIENT_ID,scope:DRIVE_SCOPES,login_hint:driveState&&driveState.userId||undefined,callback:r=>{if(r.error)return rej(new Error(r.error));gTok=r.access_token;gTokExp=Date.now()+(r.expires_in-60)*1000;res(gTok)},error_callback:e=>rej(new Error(e&&e.type||'popup'))});c.requestAccessToken({prompt:''})})}
+let driveState=(()=>{try{const s=new URLSearchParams(location.search).get('state');return s?JSON.parse(s):null}catch(e){return null}})();
+const REDIRECT=location.origin+location.pathname;
+let authBack=null;
+(()=>{try{if(!/access_token=/.test(location.hash))return;const h=new URLSearchParams(location.hash.slice(1));gTok=h.get('access_token');gTokExp=Date.now()+((+h.get('expires_in')||3600)-60)*1000;
+  try{sessionStorage.setItem('parapheur.gtok',JSON.stringify([gTok,gTokExp]))}catch(e){}
+  try{authBack=JSON.parse(decodeURIComponent(escape(atob(h.get('state')||''))))}catch(e){authBack={}}
+  if(authBack&&authBack.drive)driveState=authBack.drive;history.replaceState(null,'',location.pathname)}catch(e){}})();
+if(!gTok){try{const v=JSON.parse(sessionStorage.getItem('parapheur.gtok')||'null');if(v&&Date.now()<v[1]){gTok=v[0];gTokExp=v[1]}}catch(e){}}
+function authRedirect(back){const st=btoa(unescape(encodeURIComponent(JSON.stringify(back||{}))));const q={client_id:GOOGLE_CLIENT_ID,redirect_uri:REDIRECT,response_type:'token',scope:DRIVE_SCOPES,include_granted_scopes:'true',state:st};if(driveState&&driveState.userId)q.login_hint=driveState.userId;location.href='https://accounts.google.com/o/oauth2/v2/auth?'+new URLSearchParams(q)}
+async function gToken(){if(gTok&&Date.now()<gTokExp)return gTok;throw new Error('connexion requise')}
 async function gFetch(url,opt={}){const t=await gToken();const r=await fetch(url,{...opt,headers:{...(opt.headers||{}),Authorization:'Bearer '+t}});if(!r.ok)throw new Error('Drive '+r.status);return r}
 async function openFromDrive(){const id=driveState.ids&&driveState.ids[0];if(!id)return;loading('Récupération du PDF dans Google Drive…');
   try{const m=await (await gFetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(id)+'?fields=id,name,parents,mimeType&supportsAllDrives=true')).json();
@@ -273,7 +280,7 @@ async function saveToDrive(){if(!lastOut)return;const b=$('#bDrive');b.disabled=
   try{const meta={name:lastOut.file,mimeType:'application/pdf'};if(driveCtx&&driveCtx.parents.length)meta.parents=driveCtx.parents;
     const fd=new FormData();fd.append('metadata',new Blob([JSON.stringify(meta)],{type:'application/json'}));fd.append('file',new Blob([lastOut.bytes],{type:'application/pdf'}));
     await gFetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id',{method:'POST',body:fd});b.textContent='Enregistré dans Drive'}
-  catch(e){b.disabled=false;b.textContent='Enregistrer dans Drive';toast("L'envoi vers Drive a échoué ("+e.message+').')}}
+  catch(e){b.disabled=false;b.textContent='Enregistrer dans Drive';if(/connexion/.test(e.message)){toast('Reconnectez Google Drive depuis l\u2019accueil, puis réessayez : le PDF signé reste dans « Signés sur cet appareil ».');return}toast("L'envoi vers Drive a échoué ("+e.message+').')}}
 
 if(window.pdfjsLib){try{pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'}catch(e){}}
 
@@ -495,8 +502,10 @@ $('#bSave').onclick=()=>{if(lastOut)savePdf(lastOut.file,lastOut.bytes)};
 $('#bDrive').onclick=saveToDrive;
 if(HOSTED&&GOOGLE_CLIENT_ID){
   $('#gCard').hidden=false;
-  $('#bGConnect').onclick=async()=>{try{await gToken();$('#gTxt').textContent='Google Drive est connecté. Dans Gmail ou Drive, choisissez Ouvrir avec, puis Parapheur.'}catch(e){toast('Connexion à Google annulée.')}};
-  if(driveState&&driveState.action==='open'){const b=$('#bFromDrive');b.hidden=false;b.onclick=openFromDrive;$('#gTxt').textContent='Un PDF vous attend dans Google Drive.'}
+  $('#bGConnect').onclick=()=>authRedirect({connect:1});
+  if(gTok&&Date.now()<gTokExp){$('#gTxt').textContent='Google Drive est connecté. Dans Gmail ou Drive, choisissez Ouvrir avec, puis Parapheur.';$('#bGConnect').textContent='Reconnecter Google Drive'}
+  if(driveState&&driveState.action==='open'){const b=$('#bFromDrive');b.hidden=false;b.onclick=()=>gTok&&Date.now()<gTokExp?openFromDrive():authRedirect({drive:driveState});$('#gTxt').textContent='Un PDF vous attend dans Google Drive.';if(authBack&&authBack.drive)openFromDrive()}
+  if(authBack&&authBack.connect)toast('Google Drive est connecté.');
 }
 $('#bNew').onclick=()=>{$('#dDone').close();doc=null;driveCtx=null;fields=[];undo=[];setTool(null);setView();renderHist()};
 
