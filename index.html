@@ -81,6 +81,7 @@ button{cursor:pointer}
 .fld.t-box.filled:not(:hover):not(.sel){border-color:transparent}
 .fld textarea{width:100%;height:100%;border:0;margin:0;background:transparent;resize:none;overflow:hidden;font-family:Helvetica,Arial,sans-serif;line-height:1.2;color:#14204f;padding:2px;outline:none;pointer-events:none;white-space:pre-wrap;overflow-wrap:break-word}
 .fld.edit textarea{pointer-events:auto;cursor:text}
+.fld.t-off svg{stroke:none;fill:#111}
 .fld .fs{position:absolute;top:-34px;left:0;display:none;gap:4px;background:#16235c;border-radius:8px;padding:3px}
 .fld.sel .fs{display:flex}
 .fld .fs button{border:0;background:transparent;color:#fff;font:600 12px/1 "Instrument Sans",sans-serif;padding:5px 7px;border-radius:5px;cursor:pointer}
@@ -167,6 +168,7 @@ label{font-size:14px;font-weight:600;display:flex;flex-direction:column;gap:4px}
     <button class="tool" data-t="box"><i class="b">T</i><span>Zone de texte</span></button>
     <button class="tool" data-t="text"><i class="b">Tx</i><span>Texte libre</span></button>
     <button class="tool" data-t="check"><i class="b">✓</i><span>Case cochée</span></button>
+    <button class="tool" data-t="off"><i class="b">✍</i><span>Signature officielle</span></button>
     <p class="hint" id="hint">Choisissez un champ, puis touchez la page à l'endroit voulu. Faites glisser pour déplacer, la poignée bleue pour redimensionner.</p>
     <div class="me"><span>Signature adoptée</span><div class="sg" id="railSig"></div><button class="lnk" id="bEdit2">Modifier ma signature</button></div>
   </aside>
@@ -430,16 +432,30 @@ $('#bDemo').onclick=async()=>{if(!window.PDFLib){toast('Chargement en cours, ré
   openPdf((await d.save()).buffer,'Contrat exemple.pdf')};
 
 /* ---------- fields ---------- */
-const DEF={sig:[170,null],ini:[60,null],date:[80,15],name:[150,15],text:[160,15],box:[220,40],check:[13,13]};
+const DEF={sig:[170,null],ini:[60,null],date:[80,15],name:[150,15],text:[160,15],box:[220,40],check:[13,13],off:[180,50]};
+const OFF_L={fr:['Signé numériquement','par ','Date : '],en:['Digitally signed','by ','Date: '],de:['Digital unterschrieben','von ','Datum: ']};
+const p2=n=>String(n).padStart(2,'0');
+function offStamp(d){const o=-d.getTimezoneOffset(),a=Math.abs(o);return [d.getFullYear()+'.'+p2(d.getMonth()+1)+'.'+p2(d.getDate()),p2(d.getHours())+':'+p2(d.getMinutes())+':'+p2(d.getSeconds())+' '+(o<0?'-':'+')+p2(Math.floor(a/60))+"'"+p2(a%60)+"'"]}
+/* layout in a 360x100 box; meas(text,size) gives the width */
+function offLayout(f,d,meas){const L=OFF_L[f.lang||'fr'],nm=(prof.name||'').trim()||'Signataire',i=nm.lastIndexOf(' ');
+  const big=i>0?[nm.slice(0,i),nm.slice(i+1)]:[nm];let bs=34;for(const t of big)bs=Math.min(bs,165*34/Math.max(1,meas(t,34)));
+  const [dt,hr]=offStamp(d);const sm=[L[0],L[1]+nm,L[2]+dt,hr];let ss=13;for(const t of sm)ss=Math.min(ss,178*13/Math.max(1,meas(t,13)));
+  const out=[];if(big.length===2){out.push([big[0],0,48-bs*.25,bs],[big[1],0,48+bs*.95,bs])}else out.push([big[0],0,50+bs*.35,bs]);
+  sm.forEach((t,k)=>out.push([t,182,24+k*20,ss]));return out}
+const _mc=document.createElement('canvas').getContext('2d');const measH=(t,z)=>{_mc.font=z+'px Helvetica, Arial, sans-serif';return _mc.measureText(t).width};
 function setTool(t){tool=tool===t?null:t;$$('.tool').forEach(b=>b.classList.toggle('on',b.dataset.t===tool));$('#desk').classList.toggle('placing',!!tool);
-  $('#hint').textContent=tool==='box'?'Tracez un cadre sur la page (ou touchez-la), puis écrivez directement dedans.':tool?'Touchez la page à l\u2019endroit où placer le champ.':'Choisissez un champ, puis touchez la page à l\u2019endroit voulu. Faites glisser pour déplacer, la poignée bleue pour redimensionner.'}
-$$('.tool').forEach(b=>b.onclick=()=>{const t=b.dataset.t;if((t==='sig'||t==='ini')&&!prof.sig){openAdopt(()=>setTool(t));return}setTool(t)});
+  $('#hint').textContent=tool==='off'?'Touchez la page à l\u2019endroit de la signature : le cachet indique votre nom, la date et l\u2019heure exactes de signature.':tool==='box'?'Tracez un cadre sur la page (ou touchez-la), puis écrivez directement dedans.':tool?'Touchez la page à l\u2019endroit où placer le champ.':'Choisissez un champ, puis touchez la page à l\u2019endroit voulu. Faites glisser pour déplacer, la poignée bleue pour redimensionner.'}
+$$('.tool').forEach(b=>b.onclick=()=>{const t=b.dataset.t;if((t==='sig'||t==='ini'||t==='off')&&!prof.sig){openAdopt(()=>setTool(t));return}setTool(t)});
 const push=()=>{undo.push(JSON.stringify(fields));if(undo.length>60)undo.shift();setView()};
 $('#bUndo').onclick=()=>{if(!undo.length)return;fields=JSON.parse(undo.pop());sel=null;renderFields();setView()};
 function valOf(f){return f.type==='date'?new Date().toLocaleDateString('fr-FR'):f.type==='name'?prof.name:f.val}
 function fEl(f){const d=document.createElement('div');d.className='fld t-'+f.type+(f.id===sel?' sel':'');d.dataset.id=f.id;
   Object.assign(d.style,{left:f.x*100+'%',top:f.y*100+'%',width:f.w*100+'%',height:f.h*100+'%'});
   if(f.type==='sig'||f.type==='ini'){const src=f.type==='sig'?prof.sig:(prof.inis||prof.sig);if(src){const i=new Image();i.src=src;i.alt='';d.appendChild(i)}}
+  else if(f.type==='off'){const ns='http://www.w3.org/2000/svg',sv=document.createElementNS(ns,'svg');sv.setAttribute('viewBox','0 0 360 100');sv.setAttribute('preserveAspectRatio','none');
+    if(prof.sig){const im=document.createElementNS(ns,'image');im.setAttribute('href',prof.sig);Object.entries({x:110,y:4,width:150,height:92,opacity:.28,preserveAspectRatio:'xMidYMid meet'}).forEach(([k,v])=>im.setAttribute(k,v));sv.appendChild(im)}
+    for(const [t,x,y,z] of offLayout(f,new Date(),measH)){const e=document.createElementNS(ns,'text');Object.entries({x,y,'font-size':z,'font-family':'Helvetica, Arial, sans-serif'}).forEach(([k,v])=>e.setAttribute(k,v));e.textContent=t;sv.appendChild(e)}
+    d.appendChild(sv);const z=document.createElement('div');z.className='fs';z.innerHTML='<b>Langue</b>'+['fr','en','de'].map(l=>'<button data-lang="'+l+'"'+((f.lang||'fr')===l?' style="background:rgba(255,255,255,.22)"':'')+'>'+l.toUpperCase()+'</button>').join('');d.appendChild(z)}
   else if(f.type==='check')d.innerHTML='<svg viewBox="0 0 10 10"><path d="M2 5.3 4.2 7.5 8.2 2.6"/></svg>';
   else if(f.type==='box'){const t=document.createElement('textarea');t.value=f.val||'';t.placeholder='Écrivez ici…';t.spellcheck=true;
     const P=doc.pages[f.p];const k=(P.lay.clientWidth||P.w)/P.w;t.style.fontSize=(f.fs||11)*k+'px';if(f.val)d.classList.add('filled');
@@ -454,6 +470,7 @@ function renderFields(){if(!doc)return;doc.pages.forEach(p=>p.lay.innerHTML='');
 const pagesEl=$('#pages');
 pagesEl.addEventListener('click',e=>{
   if(e.target.closest('.del')){const id=+e.target.closest('.fld').dataset.id;push();fields=fields.filter(f=>f.id!==id);sel=null;renderFields();return}
+  const lb=e.target.closest('.fs button[data-lang]');if(lb){const f=fields.find(x=>x.id==lb.closest('.fld').dataset.id);if(f){push();f.lang=lb.dataset.lang;LS.set('parapheur.offLang',f.lang);renderFields()}return}
   const fsb=e.target.closest('.fs button');if(fsb){const f=fields.find(x=>x.id==fsb.closest('.fld').dataset.id);if(f){push();f.fs=clamp((f.fs||11)+(+fsb.dataset.fs),6,36);renderFields();editText(f.id)}return}
   if(e.target.closest('.fld'))return;
   if(skipClick){skipClick=false;return}
@@ -462,7 +479,7 @@ pagesEl.addEventListener('click',e=>{
   const P=doc.pages[+pg.dataset.p],r=pg.getBoundingClientRect();const [dw,dh]=DEF[tool];
   const ar=tool==='sig'?prof.sigAR:tool==='ini'?(prof.inis?prof.iniAR:prof.sigAR):null;
   const w=dw/P.w,h=(dh||dw/ar)/P.h;const cx=(e.clientX-r.left)/r.width,cy=(e.clientY-r.top)/r.height;
-  push();const f={id:nid++,type:tool,p:+pg.dataset.p,w,h,x:clamp(cx-w/2,0,1-w),y:clamp(cy-h/2,0,1-h),val:tool==='check'?true:'',fs:11};
+  push();const f={id:nid++,type:tool,p:+pg.dataset.p,w,h,x:clamp(cx-w/2,0,1-w),y:clamp(cy-h/2,0,1-h),val:tool==='check'?true:'',fs:11};if(tool==='off')f.lang=LS.get('parapheur.offLang','fr');
   fields.push(f);sel=f.id;setTool(null);renderFields();
   if(f.type==='text'||f.type==='box')setTimeout(()=>editText(f.id),30)});
 function editText(id){const d=pagesEl.querySelector('.fld[data-id="'+id+'"]');if(!d)return;d.classList.add('edit');const i=d.querySelector('input,textarea');if(i){i.focus();if(i.tagName==='TEXTAREA')i.setSelectionRange(i.value.length,i.value.length)}}
@@ -484,7 +501,7 @@ pagesEl.addEventListener('pointerdown',e=>{
   const f=fields.find(x=>x.id==fe.dataset.id);if(!f)return;const r=fe.parentElement.getBoundingClientRect();const rs=!!e.target.closest('.rs');
   e.preventDefault();try{fe.setPointerCapture(e.pointerId)}catch(_){}
   $$('.fld.sel').forEach(n=>n.classList.remove('sel'));fe.classList.add('sel');sel=f.id;
-  const sx=e.clientX,sy=e.clientY,o={...f},keep=f.type==='sig'||f.type==='ini'||f.type==='check';let moved=false;
+  const sx=e.clientX,sy=e.clientY,o={...f},keep=f.type==='sig'||f.type==='ini'||f.type==='check'||f.type==='off';let moved=false;
   const mv=ev=>{if(!moved&&Math.hypot(ev.clientX-sx,ev.clientY-sy)<5)return;if(!moved){moved=true;push()}
     const dx=(ev.clientX-sx)/r.width,dy=(ev.clientY-sy)/r.height;
     if(rs){let w=clamp(o.w+dx,.015,1-o.x),h=keep?o.h*w/o.w:clamp(o.h+dy,.008,1-o.y);if(o.y+h>1){h=1-o.y;if(keep)w=o.w*h/o.h}f.w=w;f.h=h}
@@ -500,7 +517,7 @@ document.addEventListener('keydown',e=>{if(!doc)return;const t=e.target.tagName;
 
 /* ---------- finishing: build the signed PDF ---------- */
 const safe=t=>String(t||'').replace(/[\u2018\u2019]/g,"'").replace(/[\u201C\u201D\u00AB\u00BB]/g,'"').replace(/[\u2013\u2014]/g,'-').replace(/[^\x20-\x7E\u00A0-\u00FF\u0152\u0153\u20AC]/g,'?');
-$('#bFinish').onclick=()=>{if(!fields.length)return;const nS=fields.filter(f=>f.type==='sig').length;
+$('#bFinish').onclick=()=>{if(!fields.length)return;const nS=fields.filter(f=>f.type==='sig'||f.type==='off').length;
   ask('Terminer et signer ?',nS?'Votre signature sera apposée de façon définitive sur « '+doc.name+' » ('+fields.length+' champ'+(fields.length>1?'s':'')+'), et un certificat de signature sera ajouté en dernière page.':'Aucun champ Signature n\u2019est placé. Continuer quand même ? Le document sera finalisé avec '+fields.length+' champ'+(fields.length>1?'s':'')+'.',finish)};
 async function finish(){
   loading('Signature du document…');$('#doneErr').textContent='';
@@ -508,12 +525,15 @@ async function finish(){
     const {PDFDocument,StandardFonts,rgb}=PDFLib;const pd=await PDFDocument.load(doc.bytes,{ignoreEncryption:true});
     const font=await pd.embedFont(StandardFonts.Helvetica),bold=await pd.embedFont(StandardFonts.HelveticaBold);
     const ink=rgb(20/255,32/255,79/255);const img={};
-    if(fields.some(f=>f.type==='sig'))img.sig=await pd.embedPng(prof.sig);
+    if(fields.some(f=>f.type==='sig'||f.type==='off'))img.sig=await pd.embedPng(prof.sig);
     if(fields.some(f=>f.type==='ini'))img.ini=await pd.embedPng(prof.inis||prof.sig);
     const pages=pd.getPages();const now=new Date();
     for(const f of fields){const pg=pages[f.p];if(!pg)continue;const bx=pg.getCropBox();
       const bw=f.w*bx.width,bh=f.h*bx.height,X=bx.x+f.x*bx.width,Y=bx.y+bx.height-(f.y+f.h)*bx.height;
       if(f.type==='sig'||f.type==='ini'){const im=img[f.type];const s=Math.min(bw/im.width,bh/im.height);const w=im.width*s,h=im.height*s;pg.drawImage(im,{x:X+(bw-w)/2,y:Y+(bh-h)/2,width:w,height:h})}
+      else if(f.type==='off'){const k=bw/360,kh=bh/100,im=img.sig;
+        if(im){const s2=Math.min(150*k/im.width,92*kh/im.height),w=im.width*s2,h=im.height*s2;pg.drawImage(im,{x:X+(110+75)*k-w/2,y:Y+bh-50*kh-h/2,width:w,height:h,opacity:.28})}
+        for(const [t,x,y,z] of offLayout(f,now,(t,z)=>font.widthOfTextAtSize(safe(t),z)))pg.drawText(safe(t),{x:X+x*k,y:Y+bh-y*kh,size:z*k,font,color:rgb(.07,.07,.07)})}
       else if(f.type==='check'){const t=Math.max(.8,bw*.12);pg.drawRectangle({x:X,y:Y,width:bw,height:bh,borderColor:ink,borderWidth:.7});pg.drawLine({start:{x:X+bw*.2,y:Y+bh*.47},end:{x:X+bw*.42,y:Y+bh*.25},thickness:t,color:ink});pg.drawLine({start:{x:X+bw*.42,y:Y+bh*.25},end:{x:X+bw*.82,y:Y+bh*.74},thickness:t,color:ink})}
       else if(f.type==='box'){const fs=f.fs||11,lh=fs*1.2,pad=2;let yy=Y+bh-pad-fs*.9;
         for(const para of String(f.val||'').split('\n')){let line='';const words=safe(para).split(' ');
@@ -529,7 +549,7 @@ async function finish(){
     const cnt=k=>fields.filter(f=>f.type===k).length;const used=[...new Set(fields.map(f=>f.p+1))].sort((a,b)=>a-b);
     const tz=(Intl.DateTimeFormat().resolvedOptions().timeZone)||'';
     const rows=[['Document',doc.name],['Pages du document',String(doc.pages.length)],['Signataire',prof.name],['E-mail',prof.email||'non renseigné'],['Signé le',now.toLocaleString('fr-FR',{dateStyle:'full',timeStyle:'medium'})+(tz?' ('+tz+')':'')],['Horodatage UTC',now.toISOString()],
-      ['Champs apposés',[cnt('sig')&&cnt('sig')+' signature(s)',cnt('ini')&&cnt('ini')+' paraphe(s)',cnt('date')&&cnt('date')+' date(s)',cnt('name')&&cnt('name')+' nom(s)',cnt('text')&&cnt('text')+' texte(s)',cnt('box')&&cnt('box')+' zone(s) de texte',cnt('check')&&cnt('check')+' case(s)'].filter(Boolean).join(', ')],['Pages concernées',used.join(', ')]];
+      ['Champs apposés',[cnt('sig')&&cnt('sig')+' signature(s)',cnt('off')&&cnt('off')+' signature(s) officielle(s) horodatée(s)',cnt('ini')&&cnt('ini')+' paraphe(s)',cnt('date')&&cnt('date')+' date(s)',cnt('name')&&cnt('name')+' nom(s)',cnt('text')&&cnt('text')+' texte(s)',cnt('box')&&cnt('box')+' zone(s) de texte',cnt('check')&&cnt('check')+' case(s)'].filter(Boolean).join(', ')],['Pages concernées',used.join(', ')]];
     rows.forEach(([k,v])=>{c.drawText(safe(k),{x:56,y,size:10,font:bold,color:rgb(.35,.38,.48)});let s=safe(v);let sz=10.5;while(font.widthOfTextAtSize(s,sz)>330&&sz>7)sz-=.5;c.drawText(s,{x:210,y,size:sz,font,color:rgb(.1,.1,.15)});y-=20});
     y-=8;T('Empreinte SHA-256 du document d\'origine',{b:1,s:10,c:rgb(.35,.38,.48)});T(doc.hash.slice(0,32),{s:10,g:14});T(doc.hash.slice(32),{s:10,g:30});
     T('Signature adoptée',{b:1,s:10,c:rgb(.35,.38,.48),g:10});const si=img.sig||await pd.embedPng(prof.sig);const s2=Math.min(200/si.width,60/si.height);y-=60;c.drawImage(si,{x:56,y,width:si.width*s2,height:si.height*s2});y-=30;
